@@ -98,6 +98,10 @@ jobs:
       - name: Validate CPU and memory
         run: python -m danory.preflight
 
+      - name: Configure Python path
+        run: |
+          echo "PYTHONPATH=$GITHUB_WORKSPACE:$PYTHONPATH" >> $GITHUB_ENV
+
       - name: Prepare data and tokenizer
         if: ${{ inputs.mode == 'from_scratch' || inputs.mode == 'pretrain' }}
         env:
