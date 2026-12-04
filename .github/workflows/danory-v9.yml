@@ -1,0 +1,124 @@
+name: Danory GPT v9 CPU Training
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "from_scratch, pretrain, sft, resume, evaluate"
+        required: true
+        default: "from_scratch"
+        type: choice
+        options: [from_scratch, pretrain, sft, resume, evaluate]
+      steps_this_run:
+        description: "Maximum optimizer steps in this GitHub job"
+        required: true
+        default: "100"
+        type: string
+      pretrain_steps:
+        description: "Total planned pretraining steps"
+        required: true
+        default: "10000"
+        type: string
+      sft_steps:
+        description: "Total planned SFT steps"
+        required: true
+        default: "2000"
+        type: string
+      source_run_id:
+        description: "Previous workflow run ID for resume/SFT (optional)"
+        required: false
+        default: ""
+        type: string
+      force_restart:
+        description: "Ignore previous checkpoints and initialize from scratch"
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: danory-v9-training
+  cancel-in-progress: false
+
+jobs:
+  train:
+    # GitHub-hosted runners are CPU-only here. RAM/CPU varies by repository/plan.
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      PYTHONUNBUFFERED: "1"
+      OMP_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      TOKENIZERS_PARALLELISM: "false"
+      DANORY_MODE: ${{ inputs.mode }}
+      DANORY_STEPS_THIS_RUN: ${{ inputs.steps_this_run }}
+      DANORY_PRETRAIN_STEPS: ${{ inputs.pretrain_steps }}
+      DANORY_SFT_STEPS: ${{ inputs.sft_steps }}
+      DANORY_FORCE_RESTART: ${{ inputs.force_restart }}
+      DANORY_SOURCE_RUN_ID: ${{ inputs.source_run_id }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Restore latest checkpoint from this run (if available)
+        if: ${{ inputs.source_run_id == '' && inputs.mode == 'resume' }}
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: danory-v9-checkpoint-*
+          path: restored
+          merge-multiple: true
+
+      - name: Restore checkpoint from selected run
+        if: ${{ inputs.source_run_id != '' && (inputs.mode == 'resume' || inputs.mode == 'sft' || inputs.mode == 'evaluate') }}
+        uses: actions/download-artifact@v4
+        with:
+          name: danory-v9-state
+          path: restored
+          run-id: ${{ inputs.source_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Validate CPU and memory
+        run: python -m danory.preflight
+
+      - name: Prepare data and tokenizer
+        if: ${{ inputs.mode == 'from_scratch' || inputs.mode == 'pretrain' }}
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          python scripts/prepare_data.py --stage pretrain
+          python scripts/build_tokenizer.py
+
+      - name: Run training pipeline
+        run: |
+          python scripts/run_pipeline.py
+
+      - name: Upload checkpoint and reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: danory-v9-state
+          path: |
+            output/checkpoints/
+            output/reports/
+            output/tokenizer/
+            output/run_state.json
+          if-no-files-found: warn
+          retention-days: 30

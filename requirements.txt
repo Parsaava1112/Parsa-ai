@@ -1,0 +1,6 @@
+torch>=2.2
+datasets>=2.19
+tokenizers>=0.19
+pyyaml>=6.0
+psutil>=5.9
+tqdm>=4.66
