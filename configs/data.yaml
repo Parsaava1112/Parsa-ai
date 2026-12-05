@@ -1,0 +1,32 @@
+# Streaming sources. Per-record provenance is written to manifests.
+# Naab is very large; max_samples prevents accidental full-corpus downloads.
+pretrain:
+  sources:
+    - id: SLPL/naab
+      config: null
+      split: train
+      text_fields: [text, content, paragraph]
+      max_samples: 12000
+      license_note: "Dataset card declares MIT; review provenance and personal-data cautions."
+    - id: shekar-ai/Shiraz
+      config: null
+      split: train
+      text_fields: [text]
+      max_samples: 12000
+      license_note: "ODC-BY compilation; underlying web content retains its own rights."
+sft:
+  sources:
+    - id: ParsiAI/FarsInstruct
+      config: default
+      split: train
+      prompt_fields: [inputs]
+      answer_fields: [outputs]
+      max_samples: 8000
+      license_note: "Dataset card declares Apache-2.0; verify upstream and subset terms."
+    - id: safora/PersianSciQA-Extractive
+      config: null
+      split: train
+      prompt_fields: [question, context]
+      answer_fields: [model_answer]
+      max_samples: 3000
+      license_note: "CC-BY-SA-4.0; preserve attribution/share-alike obligations."

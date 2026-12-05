@@ -1,0 +1,10 @@
+# CPU-safe starter profile. Increase only after measuring runner RAM and speed.
+vocab_size: 24000
+max_seq_len: 512
+n_layers: 6
+n_heads: 8
+n_kv_heads: 2
+d_model: 512
+d_ff: 1376
+dropout: 0.0
+tie_embeddings: true
