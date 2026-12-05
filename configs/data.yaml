@@ -1,8 +1,0 @@
-# Use only datasets whose licenses permit the intended use.
-# Dataset loading is deliberately explicit: no unreviewed scraping.
-pretrain:
-  - path: data/raw/pretrain.txt
-    format: text
-sft:
-  - path: data/raw/sft.jsonl
-    format: jsonl
