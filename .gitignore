@@ -1,7 +1,0 @@
-data/raw/*
-data/processed/*
-output/
-*.pt
-*.bin
-__pycache__/
-.env
