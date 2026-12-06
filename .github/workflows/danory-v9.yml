@@ -140,7 +140,7 @@ jobs:
           python scripts/tokenize_data.py
 
       - name: Run two-stage training controller
-        run: python scripts/run_pipeline.py
+        run: python run_pipeline.py
 
       - name: Upload resumable state
         if: always()
