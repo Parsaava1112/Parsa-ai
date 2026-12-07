@@ -1,0 +1,170 @@
+name: Danory GPT v9.1 — 500M CPU training
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "from_scratch starts fresh; resume continues the active stage; evaluate loads a checkpoint"
+        required: true
+        default: from_scratch
+        type: choice
+        options: [from_scratch, resume, evaluate]
+      steps_this_run:
+        description: "Optimizer updates in this run"
+        required: true
+        default: "100"
+        type: string
+      pretrain_steps:
+        description: "Total pretraining optimizer-update target"
+        required: true
+        default: "100000"
+        type: string
+      sft_steps:
+        description: "Total SFT optimizer-update target"
+        required: true
+        default: "20000"
+        type: string
+      source_run_id:
+        description: "Previous run ID containing danory-v9-state (required for resume/evaluate)"
+        required: false
+        default: ""
+        type: string
+      force_restart:
+        description: "Delete restored checkpoints and start from random weights (from_scratch only)"
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: danory-v9-training
+  cancel-in-progress: false
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      PYTHONUNBUFFERED: "1"
+      OMP_NUM_THREADS: "4"
+      MKL_NUM_THREADS: "4"
+      TOKENIZERS_PARALLELISM: "false"
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      DANORY_MODE: ${{ inputs.mode }}
+      DANORY_STEPS_THIS_RUN: ${{ inputs.steps_this_run }}
+      DANORY_PRETRAIN_STEPS: ${{ inputs.pretrain_steps }}
+      DANORY_SFT_STEPS: ${{ inputs.sft_steps }}
+      DANORY_FORCE_RESTART: ${{ inputs.force_restart }}
+      DANORY_STRICT_PREFLIGHT: "false"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate inputs
+        shell: bash
+        env:
+          MODE_INPUT: ${{ inputs.mode }}
+          STEPS_INPUT: ${{ inputs.steps_this_run }}
+          PRETRAIN_INPUT: ${{ inputs.pretrain_steps }}
+          SFT_INPUT: ${{ inputs.sft_steps }}
+          SOURCE_RUN_INPUT: ${{ inputs.source_run_id }}
+        run: |
+          for value in "$STEPS_INPUT" "$PRETRAIN_INPUT" "$SFT_INPUT"; do
+            if ! [[ "$value" =~ ^[1-9][0-9]*$ ]]; then
+              echo "Step inputs must be positive integers"; exit 1
+            fi
+          done
+          if [[ "$MODE_INPUT" != "from_scratch" && -z "$SOURCE_RUN_INPUT" ]]; then
+            echo "source_run_id is required for resume/evaluate"; exit 1
+          fi
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Restore previous state
+        if: ${{ inputs.mode == 'resume' || inputs.mode == 'evaluate' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: danory-v9-state
+          path: restored
+          run-id: ${{ inputs.source_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Restore checkpoints, tokenizer, and tokenized data
+        if: ${{ inputs.mode == 'resume' || inputs.mode == 'evaluate' }}
+        shell: bash
+        run: |
+          for folder in output/checkpoints output/tokenizer output/reports data/processed/tokens; do
+            if [ -d "restored/$folder" ]; then
+              mkdir -p "$folder"
+              cp -a "restored/$folder/." "$folder/"
+            fi
+          done
+          if [ -f restored/output/run_state.json ]; then
+            mkdir -p output
+            cp restored/output/run_state.json output/run_state.json
+          fi
+
+      - name: CPU and memory preflight
+        run: python -m danory.preflight
+
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Download and prepare datasets
+        if: ${{ inputs.mode == 'from_scratch' }}
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          python prepare_data.py --stage all
+          python build_tokenizer.py
+          python tokenize_data.py
+
+      - name: Verify prepared data
+        if: ${{ inputs.mode == 'from_scratch' }}
+        run: |
+          test -s data/processed/tokens/pretrain_train.bin
+          test -s data/processed/tokens/pretrain_val.bin
+          test -s data/processed/tokens/sft_train.jsonl
+          test -s data/processed/tokens/sft_val.jsonl
+          python - <<'PY'
+          import json, os
+          for p in [
+              "data/processed/tokens/pretrain_train.bin.json",
+              "data/processed/tokens/pretrain_val.bin.json",
+          ]:
+              with open(p, encoding="utf-8") as f:
+                  print(p, json.load(f))
+          PY
+
+      - name: Run two-stage training controller
+        run: python run_pipeline.py
+
+      - name: Upload resumable state
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: danory-v9-state
+          path: |
+            output/checkpoints/
+            output/tokenizer/
+            output/reports/
+            output/run_state.json
+            output/pretrain_data_manifest.json
+            output/sft_data_manifest.json
+            data/processed/tokens/
+          if-no-files-found: warn
+          retention-days: 30

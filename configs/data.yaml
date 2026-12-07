@@ -1,0 +1,63 @@
+# Per-source maximum accepted records. The actual count is bounded by the source split size.
+validation_ratio: 0.02
+min_pretrain_chars: 80
+max_record_chars: 20000
+
+pretrain:
+  sources:
+    - id: SLPL/naab
+      config: null
+      split: train
+      text_fields: [text, content, paragraph, article, document, body]
+      max_samples: 2000000
+      license_note: "MIT is declared; review the corpus components and source provenance."
+    - id: PersianML/persian-text-corpus
+      config: default
+      split: train
+      text_fields: [text, content]
+      max_samples: 2000000
+      license_note: "Dataset card declares MIT; inspect source composition and language mix."
+    - id: ErfanMoosaviMonazzah/mOSCAR-Persian
+      config: null
+      split: train
+      text_fields: [text, content]
+      max_samples: 2000000
+      license_note: "CC-BY-4.0; preserve attribution and comply with its terms."
+    - id: shekar-ai/Shiraz
+      config: null
+      split: train
+      text_fields: [text, content, paragraph]
+      max_samples: 2000000
+      license_note: "Review compilation license and rights in underlying web documents."
+
+sft:
+  sources:
+    - id: eyousefifar/Parto-Persian-v1
+      config: default
+      split: train
+      prompt_fields: [instruction, prompt, question]
+      answer_fields: [answer, output, response]
+      max_samples: 2000000
+      license_note: "Dataset card declares MIT; review synthetic-data quality and safety."
+    - id: JibayAi/jibay_jcf_base
+      config: null
+      split: data
+      format: jcf
+      conversation_fields: [text]
+      max_samples: 2000000
+      license_note: "MIT; preserve the name Jibay in derivative works and documentation."
+    - id: ParsiAI/FarsInstruct
+      config: default
+      split: train
+      prompt_fields: [inputs, instruction, prompt, question, user]
+      answer_fields: [outputs, output, answer, response, assistant]
+      max_samples: 2000000
+      license_note: "Review upstream dataset card and subset terms."
+    - id: safora/PersianSciQA-Extractive
+      config: null
+      split: train
+      prompt_fields: [question, query, instruction]
+      answer_fields: [model_answer, answer, response, output]
+      context_fields: [context, passage, document]
+      max_samples: 2000000
+      license_note: "CC-BY-SA-4.0; preserve attribution and share-alike obligations."

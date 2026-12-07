@@ -1,0 +1,8 @@
+torch>=2.2
+datasets>=3.3,<4.0
+huggingface_hub>=0.24,<1.0
+tokenizers>=0.20
+pyyaml>=6.0
+psutil>=5.9
+numpy>=1.26,<2.3
+tqdm>=4.66
